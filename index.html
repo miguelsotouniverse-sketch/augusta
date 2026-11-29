@@ -1391,11 +1391,24 @@ function ordDictar(){
   if(!SR){ toast('Este navegador no permite dictar. Use el micrófono del teclado del celular.',true); return; }
   if(ORD.rec){ ORD.rec.stop(); return; }
   const r=new SR(); r.lang='es-MX'; r.interimResults=true; r.continuous=false;
-  const t=document.getElementById('ord-txt'), base=t.value?t.value+' ':'';
-  r.onresult=e=>{ let s=''; for(const x of e.results) s+=x[0].transcript; t.value=base+s; };
-  r.onend=()=>{ ORD.rec=null; b.classList.remove('on'); };
-  r.onerror=()=>{ ORD.rec=null; b.classList.remove('on'); };
-  ORD.rec=r; b.classList.add('on'); r.start();
+  const t=document.getElementById('ord-txt'), base=t.value.trim()?t.value.trim()+' ':'';
+  const vuelta=ORD.vuelta=(ORD.vuelta||0)+1;   // si ya se envió (o se inició otro dictado), lo que llegue tarde de éste se descarta
+  r.onresult=e=>{ if(vuelta!==ORD.vuelta) return; let s=''; for(const x of e.results) s+=x[0].transcript; t.value=base+s; };
+  const fin=()=>{ if(ORD.rec===r) ORD.rec=null; b.classList.remove('on'); };
+  r.onend=fin; r.onerror=fin;
+  ORD.rec=r; b.classList.add('on');
+  try{ r.start(); }catch(e){ fin(); }
+}
+/* Corta cualquier dictado en curso y deja el cuadro limpio para el siguiente mensaje.
+   En iPhone el dictado (el del botón y el del teclado) sigue entregando texto después de enviar
+   y vuelve a escribir el mensaje anterior; por eso se aborta, se invalida y se suelta el foco. */
+function ordLimpiaCuadro(){
+  const t=document.getElementById('ord-txt');
+  ORD.vuelta=(ORD.vuelta||0)+1;
+  if(ORD.rec){ const r=ORD.rec; ORD.rec=null; try{ r.abort(); }catch(e){ try{ r.stop(); }catch(_){} } }
+  document.getElementById('ord-mic').classList.remove('on');
+  t.value=''; t.blur();
+  setTimeout(()=>{ if(t.value) t.value=''; }, 400);
 }
 
 async function ordEnviar(ev){
@@ -1404,7 +1417,7 @@ async function ordEnviar(ev){
   const t=document.getElementById('ord-txt'), txt=t.value.trim();
   if(!txt) return;
   if(!ordSesionVigente()){ ordPinta('aug err','Su sesión de Google ya venció (dura una hora). Recargue Augusta y vuelva a entrar.'); return; }
-  t.value=''; document.getElementById('ord-ej').style.display='none';
+  ordLimpiaCuadro(); document.getElementById('ord-ej').style.display='none';
   ordPinta('yo',txt);
   ordBloquea(true); ordPensando(true);
   try{ ordMuestra(await augustaGet({accion:'chat',cid:ORD.cid,texto:txt})); }
