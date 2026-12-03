@@ -600,6 +600,11 @@ function renderDecisiones(){
         </div>
         <button class="btn" data-i="${i}" data-acc="cx_formato">Pasar al formato de la agenda</button>
         <span class="hint" style="margin:0">Si no es una cirugía, use «Corregir».</span>`;
+    } else if(d.tipo==='corte_dif'){
+      acc=`<input class="sel" id="corte-nota-${i}" placeholder="Nota (qué pasó)" style="min-width:180px">
+        <button class="btn" data-i="${i}" data-acc="corte_aceptada">Acepto la diferencia</button>
+        <button class="btn sec" data-i="${i}" data-acc="corte_repuesta">Se repuso el faltante</button>
+        <a class="btn sec" href="${esc(d.enlace)}" target="_blank" rel="noopener">Ver acta</a>`;
     } else if(d.tipo==='pagador'){
       acc=`<select class="sel falta" id="pag-${i}">${opcionesPagador('')}</select>
         <button class="btn" data-i="${i}" data-acc="pagador">Guardar</button>`;
@@ -613,7 +618,7 @@ function renderDecisiones(){
       <div class="monto">${d.monto?mxn(d.monto):''}${sub}</div>
       <div class="acc">${acc}<button class="corr-link" data-ci="${i}" style="margin-left:auto">Corregir</button></div></div>`;
   }).join('')+'</div>';
-  el.querySelectorAll('button[data-acc]').forEach(b=>b.onclick=()=>/^cx_/.test(b.dataset.acc)?decidirCx(b):decidir(b));
+  el.querySelectorAll('button[data-acc]').forEach(b=>b.onclick=()=>/^cx_/.test(b.dataset.acc)?decidirCx(b):(/^corte_/.test(b.dataset.acc)?decidirCorte(b):decidir(b)));
   el.querySelectorAll('button[data-ci]').forEach(b=>b.onclick=()=>{
     const d=D[Number(b.dataset.ci)];
     abreCorreccion(b.closest('.dec'),{clave:'dec:'+d.id,modulo:d.modulo,titulo:d.titulo,decision:d},'div');
@@ -641,6 +646,26 @@ async function decidir(b){
     b.disabled=false; delete b.dataset.listo; b.classList.remove('conf'); b.textContent=acc==='aprobar'?'Aprobar '+mxn(d.monto):'Guardar';
     toast(e.message,true);
   }
+}
+
+/* ---- cortes de efectivo con diferencia: sólo el Dr. decide (dic 2026) ---- */
+async function decidirCorte(b){
+  const i=Number(b.dataset.i), d=DATA.decisiones[i], acc=b.dataset.acc, txt=b.textContent;
+  const nota=(document.getElementById('corte-nota-'+i)||{}).value||'';
+  if(!b.dataset.listo){
+    b.dataset.listo='1'; b.classList.add('conf'); b.textContent='Confirmar · '+txt;
+    setTimeout(()=>{ if(b.isConnected && b.dataset.listo){ delete b.dataset.listo; b.classList.remove('conf'); b.textContent=txt.replace(/^Confirmar · /,''); } },5000);
+    return;
+  }
+  b.disabled=true; b.textContent='Guardando…';
+  try{
+    const r=await augustaGet({accion:'corte_resolver',fuente:d.fuente,caso:d.caso,resolucion:acc==='corte_aceptada'?'aceptada':'repuesta',diferencia:d.diferencia,nota:nota.trim()});
+    if(r&&r.ok===false) throw new Error(r.error||'No se pudo guardar');
+    toast(acc==='corte_aceptada'?'Diferencia aceptada':'Registrado: se repuso el faltante');
+    const card=document.getElementById('dec-'+i);
+    if(card){ card.style.opacity='.35'; card.querySelector('.acc').innerHTML='<span class="hint" style="margin:0">Resuelto ✓</span>'; }
+    setTimeout(()=>cargar(true,true),1200);
+  }catch(e){ b.disabled=false; delete b.dataset.listo; b.classList.remove('conf'); b.textContent=txt.replace(/^Confirmar · /,''); toast(e.message,true); }
 }
 
 /* ---- cirugías: sede, formato de agenda y anestesiólogo, escritos en la fuente ---- */
