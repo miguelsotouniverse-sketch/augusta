@@ -753,6 +753,18 @@ async function marcaAsis(b){
     clearTimeout(window.__asisT); window.__asisT=setTimeout(()=>{ cargar(true,true); if(DIA_SEL) eligeDia(DIA_SEL,true); },2500);
   }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
 }
+async function marcaDesc(b){
+  const cont=b.closest('.desc-acc'); const txt=cont.innerHTML;
+  cont.querySelectorAll('button').forEach(x=>x.disabled=true);
+  try{
+    const r=await augustaGet({accion:'descuento',folio:b.dataset.folio,valor:b.dataset.dv});
+    if(r&&r.error) throw new Error(r.error);
+    cont.innerHTML='<span class="hint" style="margin:0">'+(b.dataset.dv==='si'?'Autorizado por usted ✓':'Marcado como NO autorizado ✓')+'</span>';
+    toast('Decisión guardada');
+    clearTimeout(window.__descT); window.__descT=setTimeout(()=>cargar(true,true),2500);
+  }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('.desc-acc button[data-dv]'); if(b && !b.disabled) marcaDesc(b); });
 document.addEventListener('click',e=>{ const b=e.target.closest('.asis-acc button[data-v]'); if(b && !b.disabled) marcaAsis(b); });
 
 function renderFotos(){
@@ -977,7 +989,7 @@ function renderAlertas(){
   document.getElementById('alertas').innerHTML = L.length ? L.map(a=>`
     <div class="al ${a.nivel}">
       <div><div class="niv">${NIVEL[a.nivel]}</div><div class="f">${MOD[a.modulo]||''}</div></div>
-      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}</div>
+      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}${a.desc?`<div style="margin-top:8px" class="desc-acc"><button class="btn" data-folio="${esc(a.desc.folio)}" data-dv="si">Lo autoricé</button> <button class="btn sec" data-folio="${esc(a.desc.folio)}" data-dv="no">No lo autoricé</button></div>`:''}</div>
       <div class="f">${fc(a.fecha)}<br><button class="corr-link" data-corr="al" data-k="${esc(a.clave)}">Corregir</button></div>
     </div>`).join('') : '<div class="empty">Nada en esta vista</div>';
   document.querySelectorAll('#alertas .corr-link').forEach(b=>b.onclick=()=>{
