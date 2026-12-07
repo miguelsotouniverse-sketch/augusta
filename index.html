@@ -790,6 +790,18 @@ async function marcaDesc(b){
   }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
 }
 document.addEventListener('click',e=>{ const b=e.target.closest('.desc-acc button[data-dv]'); if(b && !b.disabled) marcaDesc(b); });
+async function marcaLabs(b){
+  const cont=b.closest('.vpo-acc'); const txt=cont.innerHTML;
+  cont.querySelectorAll('button').forEach(x=>x.disabled=true);
+  try{
+    const r=await augustaGet({accion:'labs_por_su_cuenta',evento:b.dataset.ev,dia:b.dataset.dia});
+    if(r&&r.error) throw new Error(r.error);
+    cont.innerHTML='<span class="hint" style="margin:0">Anotado en la cirugía: laboratorios por su cuenta ✓</span>';
+    toast('Anotado en la cirugía');
+    clearTimeout(window.__vpoT); window.__vpoT=setTimeout(()=>cargar(true,true),2500);
+  }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('.vpo-acc button[data-ev]'); if(b && !b.disabled) marcaLabs(b); });
 document.addEventListener('click',e=>{ const b=e.target.closest('.asis-acc button[data-v]'); if(b && !b.disabled) marcaAsis(b); });
 
 function renderFotos(){
@@ -1014,7 +1026,7 @@ function renderAlertas(){
   document.getElementById('alertas').innerHTML = L.length ? L.map(a=>`
     <div class="al ${a.nivel}">
       <div><div class="niv">${NIVEL[a.nivel]}</div><div class="f">${MOD[a.modulo]||''}</div></div>
-      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}${a.desc?`<div style="margin-top:8px" class="desc-acc"><button class="btn" data-folio="${esc(a.desc.folio)}" data-dv="si">Lo autoricé</button> <button class="btn sec" data-folio="${esc(a.desc.folio)}" data-dv="no">No lo autoricé</button></div>`:''}</div>
+      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}${a.vpo?`<div style="margin-top:8px" class="vpo-acc"><button class="btn sec" data-ev="${esc(a.vpo.evento)}" data-dia="${esc(a.vpo.dia)}">Se hace los laboratorios por su cuenta</button></div>`:''}${a.desc?`<div style="margin-top:8px" class="desc-acc"><button class="btn" data-folio="${esc(a.desc.folio)}" data-dv="si">Lo autoricé</button> <button class="btn sec" data-folio="${esc(a.desc.folio)}" data-dv="no">No lo autoricé</button></div>`:''}</div>
       <div class="f">${fc(a.fecha)}<br><button class="corr-link" data-corr="al" data-k="${esc(a.clave)}">Corregir</button></div>
     </div>`).join('') : '<div class="empty">Nada en esta vista</div>';
   document.querySelectorAll('#alertas .corr-link').forEach(b=>b.onclick=()=>{
