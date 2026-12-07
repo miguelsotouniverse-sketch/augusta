@@ -294,6 +294,7 @@
     <div id="cob-aviso"></div>
     <div id="com-aviso"></div>
     <div id="decisiones"></div>
+    <div id="vpo-block"></div>
     <div class="sec-lab">Vigilancia</div>
     <div class="fuentes" id="fuentes"></div>
     <div class="seg-bar" id="segbar"></div>
@@ -794,9 +795,10 @@ async function marcaLabs(b){
   const cont=b.closest('.vpo-acc'); const txt=cont.innerHTML;
   cont.querySelectorAll('button').forEach(x=>x.disabled=true);
   try{
-    const r=await augustaGet({accion:'labs_por_su_cuenta',evento:b.dataset.ev,dia:b.dataset.dia});
+    const r=await augustaGet({accion:'labs_por_su_cuenta',evento:b.dataset.ev,dia:b.dataset.dia,tipo:b.dataset.t||''});
     if(r&&r.error) throw new Error(r.error);
-    cont.innerHTML='<span class="hint" style="margin:0">Anotado en la cirugía: laboratorios por su cuenta ✓</span>';
+    cont.innerHTML='<span class="hint" style="margin:0">'+(b.dataset.t==='no_necesita'?'Anotado: no necesita VPO ✓':'Anotado: laboratorios por su cuenta ✓')+'</span>';
+    document.querySelectorAll('.vpo-acc').forEach(c=>{ const o=c.querySelector('button[data-ev="'+b.dataset.ev+'"]'); if(o&&c!==cont) c.innerHTML=cont.innerHTML; });
     toast('Anotado en la cirugía');
     clearTimeout(window.__vpoT); window.__vpoT=setTimeout(()=>cargar(true,true),2500);
   }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
@@ -1026,7 +1028,7 @@ function renderAlertas(){
   document.getElementById('alertas').innerHTML = L.length ? L.map(a=>`
     <div class="al ${a.nivel}">
       <div><div class="niv">${NIVEL[a.nivel]}</div><div class="f">${MOD[a.modulo]||''}</div></div>
-      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}${a.vpo?`<div style="margin-top:8px" class="vpo-acc"><button class="btn sec" data-ev="${esc(a.vpo.evento)}" data-dia="${esc(a.vpo.dia)}">Se hace los laboratorios por su cuenta</button></div>`:''}${a.desc?`<div style="margin-top:8px" class="desc-acc"><button class="btn" data-folio="${esc(a.desc.folio)}" data-dv="si">Lo autoricé</button> <button class="btn sec" data-folio="${esc(a.desc.folio)}" data-dv="no">No lo autoricé</button></div>`:''}</div>
+      <div><div class="t">${esc(a.titulo)}</div><div class="d">${esc(a.detalle)}</div>${a.asis?`<div style="margin-top:8px">${botonesAsis(a.asis)}</div>`:''}${a.vpo?`<div style="margin-top:8px" class="vpo-acc">${botonesVpo(a.vpo.evento,a.vpo.dia)}</div>`:''}${a.desc?`<div style="margin-top:8px" class="desc-acc"><button class="btn" data-folio="${esc(a.desc.folio)}" data-dv="si">Lo autoricé</button> <button class="btn sec" data-folio="${esc(a.desc.folio)}" data-dv="no">No lo autoricé</button></div>`:''}</div>
       <div class="f">${fc(a.fecha)}<br><button class="corr-link" data-corr="al" data-k="${esc(a.clave)}">Corregir</button></div>
     </div>`).join('') : '<div class="empty">Nada en esta vista</div>';
   document.querySelectorAll('#alertas .corr-link').forEach(b=>b.onclick=()=>{
@@ -1061,6 +1063,28 @@ function renderDinero(){
 }
 
 /* ---- AGENDA ---- */
+function botonesVpo(ev,dia){
+  return '<span class="vpo-acc"><button class="btn sec" data-ev="'+esc(ev)+'" data-dia="'+esc(dia)+'" data-t="no_necesita">No necesita VPO</button> '+
+    '<button class="btn sec" data-ev="'+esc(ev)+'" data-dia="'+esc(dia)+'" data-t="cuenta">Labs por su cuenta</button></span>';
+}
+function renderVpo(){
+  const box=document.getElementById('vpo-block'); const V=DATA.vpo;
+  if(!box) return;
+  if(!V||!V.lista){ box.innerHTML=''; return; }
+  const L=V.lista.slice().sort((a,b)=>(a.estado==='falta'?0:1)-(b.estado==='falta'?0:1)||String(a.dia+a.hora).localeCompare(b.dia+b.hora));
+  const tx={vpo:['b-ok','VPO'],cuenta:['b-ok','Labs por su cuenta'],no_necesita:['b-ok','No necesita VPO'],falta:['b-rojo','Sin VPO']};
+  const fila=x=>{ const e=tx[x.estado]||tx.falta; const urg=x.estado==='falta'&&x.dias<=14;
+    return '<tr><td>'+fc(x.dia)+'<span class="sm">'+esc(x.hora)+(x.sede?' · '+esc(x.sede):'')+(x.dias===0?' · HOY':x.dias===1?' · mañana':' · en '+x.dias+' días')+'</span></td>'+
+      '<td class="nm">'+esc(x.paciente)+'</td><td>'+esc(x.proc||'')+'</td>'+
+      '<td><span class="badge '+(urg?'b-rojo':(x.estado==='falta'?'b-ambar':e[0]))+'">'+e[1]+'</span>'+(x.vpo?'<span class="sm">'+fc(x.vpo.slice(0,10))+' '+esc(x.vpo.slice(11))+'</span>':'')+'</td>'+
+      '<td>'+(x.estado==='falta'?botonesVpo(x.evento,x.dia):'')+'</td></tr>'; };
+  const faltan=L.filter(x=>x.estado==='falta'), resto=L.filter(x=>x.estado!=='falta');
+  const head='<thead><tr><th>Cirugía</th><th>Paciente</th><th>Procedimiento</th><th>VPO</th><th></th></tr></thead>';
+  box.innerHTML='<div class="block"><div class="sec-lab">Cirugías y VPO · '+faltan.length+' sin VPO de '+L.length+' programadas</div>'+
+    (faltan.length?'<div class="tscroll"><table>'+head+'<tbody>'+faltan.map(fila).join('')+'</tbody></table></div>':'<div class="hint">Todas las cirugías programadas tienen su VPO (o usted ya marcó que no la necesitan).</div>')+
+    (resto.length?'<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Ver las '+resto.length+' que ya están en orden</summary><div class="tscroll"><table>'+head+'<tbody>'+resto.map(fila).join('')+'</tbody></table></div></details>':'')+
+    '<div class="hint">Augusta busca la VPO en las cuatro agendas hasta 75 días antes de la cirugía. Se revisa cada vez que se actualiza el tablero.</div></div>';
+}
 function renderAgenda(){
   const a=DATA.agenda;
   const est={ok:['b-ok','En orden'],rojo:['b-rojo','Crítico'],ambar:['b-ambar','Revisar']};
@@ -1103,7 +1127,7 @@ function pintar(json){
     const f=DATA.fuentes[k]||{}; return `<span class="${f.ok?'ok':'ko'}">${f.ok?'●':'○'} ${F[k]}</span>`;
   }).join('')+'<button class="btn-ref" id="btn-ref">Actualizar</button>';
   document.getElementById('btn-ref').onclick=()=>cargar(true);
-  renderDecisiones(); renderAlertas(); renderAnestesia(); renderCaja(); pintaBarras(); renderFotos(); renderExpediente(); renderDinero(); renderAgenda();
+  renderDecisiones(); renderAlertas(); renderAnestesia(); renderCaja(); pintaBarras(); renderFotos(); renderExpediente(); renderDinero(); renderAgenda(); renderVpo();
   if(!COB.avisado){ COB.avisado=true; cobAviso(); }
   if(!COM.pedido){ COM.pedido=true; comCargar(); }
   document.getElementById('foot').textContent=`Augusta v${DATA.version} · evaluado ${DATA.generado} · ${DATA.usuario||''}`;
