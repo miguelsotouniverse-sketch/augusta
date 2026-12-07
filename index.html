@@ -804,6 +804,16 @@ async function marcaLabs(b){
   }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
 }
 document.addEventListener('click',e=>{ const b=e.target.closest('.vpo-acc button[data-ev]'); if(b && !b.disabled) marcaLabs(b); });
+async function recordarVpo(b){
+  const cont=b.closest('.vpo-rec'); const txt=cont.innerHTML; b.disabled=true;
+  try{
+    const r=await augustaGet({accion:'vpo_recordar',evento:b.dataset.ev});
+    if(r&&r.error) throw new Error(r.error);
+    cont.innerHTML='<span class="hint" style="margin:0">Aviso enviado a recepción y a Anahí ✓</span>';
+    toast('Aviso enviado a recepción');
+  }catch(e){ cont.innerHTML=txt; toast(e.message,true); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('.vpo-rec button[data-ev]'); if(b && !b.disabled) recordarVpo(b); });
 document.addEventListener('click',e=>{ const b=e.target.closest('.asis-acc button[data-v]'); if(b && !b.disabled) marcaAsis(b); });
 
 function renderFotos(){
@@ -1077,13 +1087,13 @@ function renderVpo(){
     return '<tr><td>'+fc(x.dia)+'<span class="sm">'+esc(x.hora)+(x.sede?' · '+esc(x.sede):'')+(x.dias===0?' · HOY':x.dias===1?' · mañana':' · en '+x.dias+' días')+'</span></td>'+
       '<td class="nm">'+esc(x.paciente)+'</td><td>'+esc(x.proc||'')+'</td>'+
       '<td><span class="badge '+(urg?'b-rojo':(x.estado==='falta'?'b-ambar':e[0]))+'">'+e[1]+'</span>'+(x.vpo?'<span class="sm">'+fc(x.vpo.slice(0,10))+' '+esc(x.vpo.slice(11))+'</span>':'')+'</td>'+
-      '<td>'+(x.estado==='falta'?botonesVpo(x.evento,x.dia):'')+'</td></tr>'; };
+      '<td>'+(x.estado==='falta'?botonesVpo(x.evento,x.dia)+'<div class="vpo-rec" style="margin-top:6px"><button class="btn" data-ev="'+esc(x.evento)+'">Recordar a recepción</button></div>'+'<span class="sm">Pendiente hace '+(x.abiertaDias||0)+' día'+((x.abiertaDias||0)===1?'':'s')+' · '+(x.avisos||0)+' aviso'+((x.avisos||0)===1?'':'s')+' a recepción'+(x.ultimoAviso?' (último '+esc(x.ultimoAviso)+')':'')+'</span>':'')+'</td></tr>'; };
   const faltan=L.filter(x=>x.estado==='falta'), resto=L.filter(x=>x.estado!=='falta');
   const head='<thead><tr><th>Cirugía</th><th>Paciente</th><th>Procedimiento</th><th>VPO</th><th></th></tr></thead>';
   box.innerHTML='<div class="block"><div class="sec-lab">Cirugías y VPO · '+faltan.length+' sin VPO de '+L.length+' programadas</div>'+
     (faltan.length?'<div class="tscroll"><table>'+head+'<tbody>'+faltan.map(fila).join('')+'</tbody></table></div>':'<div class="hint">Todas las cirugías programadas tienen su VPO (o usted ya marcó que no la necesitan).</div>')+
     (resto.length?'<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Ver las '+resto.length+' que ya están en orden</summary><div class="tscroll"><table>'+head+'<tbody>'+resto.map(fila).join('')+'</tbody></table></div></details>':'')+
-    '<div class="hint">Augusta busca la VPO en las cuatro agendas hasta 75 días antes de la cirugía. Se revisa cada vez que se actualiza el tablero.</div></div>';
+    '<div class="hint">Augusta busca la VPO en las cuatro agendas hasta 75 días antes de la cirugía. A recepción y a Anahí les llega por WhatsApp la lista de pendientes todos los días a las 9:00, y a las 15:00 otra vez las que faltan 10 días o menos.</div></div>';
 }
 function renderAgenda(){
   const a=DATA.agenda;
