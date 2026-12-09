@@ -93,7 +93,7 @@ function resumenCajaNoche() {
     pendientes: pendientes, ultArq: ultArq
   });
 
-  var dia = Utilities.formatDate(ahora, tz, 'd MMM');
+  var dia = rcCorta_(ahora);
   var asunto = 'Caja chica Zorvix · ' + dia + ' · ' +
     (gastos.length ? gastos.length + ' gasto' + (gastos.length === 1 ? '' : 's') + ', ' +
       (aRevisar.length ? aRevisar.length + ' por revisar' : 'todo validado') : 'sin gastos registrados');
