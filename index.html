@@ -459,6 +459,16 @@
   <!-- INYECTABLES -->
   <section class="view" id="v-inyectables">
     <div class="block">
+      <div class="sec-lab">Existencias de inyectables · lo que hay hoy en el almacén</div>
+      <div class="cob-bar">
+        <button class="btn sec" onclick="exiCargar(true)">↻ Actualizar</button>
+        <button class="btn sec" id="exi-todo" onclick="EXI.todo=!EXI.todo;exiPintar()">Mostrar también las claves en cero</button>
+      </div>
+      <div class="kpis" id="exi-kpis"></div>
+      <div class="tscroll"><table><thead><tr><th>Clave</th><th>Producto</th><th class="r">Renasté</th><th class="r">Zorvix</th><th class="r">Total</th><th class="r">Consumo 30 días</th><th>Caduca primero</th><th>Estado</th></tr></thead><tbody id="t-exi"><tr><td colspan="8" class="hint">Abriendo…</td></tr></tbody></table></div>
+      <div class="hint" id="exi-pie"></div>
+    </div>
+    <div class="block">
       <div class="sec-lab">Inyectables · agenda, salida del almacén y cobro</div>
       <div class="cob-bar">
         <button class="btn sec" onclick="inyMover(-1)" aria-label="Día anterior">‹</button>
@@ -1008,6 +1018,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   if(t.dataset.view==='cobros' && !COB.fecha) cobCargar(sumaDia(hoyISO(),1));
   if(t.dataset.view==='comercial' && !COM.data && !COM.cargando) comCargar();
   if(t.dataset.view==='inyectables' && !INY.fecha) inyCargar(hoyISO());
+  if(t.dataset.view==='inyectables' && !EXI.data && !EXI.cargando) exiCargar();
 });
 
 /* ---- HOY: alertas ---- */
@@ -1417,6 +1428,38 @@ function inyPintar(){
   const P=r.productos||[];
   document.getElementById('iny-prod').innerHTML=(P.length?`<div class="tscroll"><table><thead><tr><th>Clave</th><th>Producto</th><th class="r">Cantidad</th><th class="r">Aplicaciones</th></tr></thead><tbody>${P.map(x=>`<tr><td>${esc(x.sku)}</td><td class="nm">${esc(x.nombre)}</td><td class="r">${x.cantidad} ${esc(x.unidad||'')}</td><td class="r">${x.aplicaciones}</td></tr>`).join('')}</tbody></table></div>`:'<div class="hint">No salió producto ese día.</div>')+
     ((r.errores||[]).length?`<div class="hint" style="color:var(--riesgo)">Ojo: ${esc(r.errores.join(' · '))}</div>`:'')+`<div class="hint">Generado ${esc(r.generado||'')}</div>`;
+}
+/* Existencias de inyectables: lo que hay hoy en AlmacenDB, por clave y sede. */
+const EXI={data:null,todo:false,cargando:false};
+async function exiCargar(refrescar){
+  const tb=document.getElementById('t-exi'); EXI.cargando=true;
+  tb.innerHTML='<tr><td colspan="8" class="hint">Leyendo el almacén… (unos 10 s)</td></tr>';
+  try{
+    const q={accion:'iny_existencias'}; if(refrescar) q.refrescar='1';
+    const r=await augustaGet(q); if(r.error) throw new Error(r.error);
+    EXI.data=r; exiPintar();
+  }catch(e){ tb.innerHTML='<tr><td colspan="8" class="hint">No se pudieron leer las existencias: '+esc(e.message)+'</td></tr>'; }
+  EXI.cargando=false;
+}
+const exiNum=(n,u)=>n?(Math.round(n*100)/100).toLocaleString('es-MX')+' '+esc(u||''):'—';
+const exiFecha=k=>{ if(!k) return '—'; const [y,m,d]=k.split('-').map(Number); return d+' '+MES[m-1]+' '+y; };
+function exiPintar(){
+  const r=EXI.data; if(!r) return; const s=r.resumen||{};
+  document.getElementById('exi-todo').textContent=EXI.todo?'Ocultar las claves en cero':'Mostrar también las claves en cero ('+(s.enCero||0)+')';
+  document.getElementById('exi-kpis').innerHTML=
+    `<div class="kpi"><div class="lab">Claves con existencia</div><div class="val">${s.conExistencia||0}<br><small>${s.enCero||0} en cero${s.agotados?' · '+s.agotados+' agotadas con consumo':''}</small></div></div>`+
+    `<div class="kpi"><div class="lab">No alcanzan 30 días</div><div class="val" style="${s.cortos?'color:var(--riesgo)':''}">${s.cortos||0}<br><small>al ritmo de los últimos 30 días</small></div></div>`+
+    `<div class="kpi"><div class="lab">Por caducar</div><div class="val" style="${s.porCaducar?'color:var(--dormido)':''}">${s.porCaducar||0}<br><small>claves con lotes que vencen en 60 días</small></div></div>`+
+    `<div class="kpi"><div class="lab">Sin mínimo</div><div class="val">${s.sinMinimo||0}<br><small>la lista de compra no les avisa</small></div></div>`;
+  const cl={rojo:'iny-rojo',ambar:'iny-ambar',info:'iny-info',ok:'iny-ok',nada:'sm'};
+  const F=(r.filas||[]).filter(f=>EXI.todo||f.total>0);
+  document.getElementById('t-exi').innerHTML=F.length?F.map(f=>{
+    const pz=f.total>0?`<span class="sm">${f.enteras} entera${f.enteras===1?'':'s'}${f.abiertas?' · '+f.abiertas+' abierta'+(f.abiertas===1?'':'s'):''}</span>`:'';
+    const co=f.consumo30?exiNum(f.consumo30,f.unidad)+(f.dias!==null?`<span class="sm">alcanza ~${f.dias} día${f.dias===1?'':'s'}</span>`:''):'—';
+    const tr=f.nivel==='rojo'?'iny-r-rojo':f.nivel==='ambar'?'iny-r-ambar':'';
+    return `<tr class="${tr}"><td>${esc(f.sku)}</td><td class="nm">${esc(f.nombre)}</td><td class="r">${exiNum(f.renaste,f.unidad)}</td><td class="r">${exiNum(f.zorvix,f.unidad)}</td><td class="r"><b>${exiNum(f.total,f.unidad)}</b>${pz}</td><td class="r">${co}</td><td>${exiFecha(f.caduca)}</td><td><span class="${cl[f.nivel]||''}">${esc(f.estado)}</span>${(f.notas||[]).length?'<span class="sm">'+f.notas.map(esc).join('<br>')+'</span>':''}</td></tr>`;
+  }).join(''):'<tr><td colspan="8" class="hint">No hay inyectables con existencia.</td></tr>';
+  document.getElementById('exi-pie').innerHTML=`Existencia por lote: lo que entró al almacén menos lo que salió (aplicaciones, cajas quirúrgicas, consumo interno, ajustes de conteo y bajas). «Entera» = pieza sin abrir; «abierta» = ya se le sacó una parte. «Alcanza» = existencia entre el consumo de los últimos 30 días. Generado ${esc(r.generado||'')} · se actualiza cada 10 min o con ↻ · <a href="${esc(r.url||'')}" target="_blank" rel="noopener">abrir el almacén</a>`;
 }
 /* Aviso en HOY: cuántas citas de mañana no tienen monto definido. */
 async function cobAviso(){
